@@ -214,18 +214,29 @@ function ds5_color(serialNumber) {
     '13': 'HyperPop Techno Red',
     '14': 'HyperPop Remix Green',
     '15': 'HyperPop Rhythm Blue',
+
     '30': '30th Anniversary',
+
     'Z1': 'God of War Ragnarok',
     'Z2': 'Spider-Man 2',
     'Z3': 'Astro Bot',
     'Z4': 'Fortnite',
+    'Z5': 'Monster Hunter Wilds Limited Edition',
     'Z6': 'The Last of Us',
+    'Z7': 'Ghost of Yōtei Gold Limited Edition',
+    'Z8': 'Ghost of Yōtei Black Limited Edition',
+
     'ZA': 'God of War 20th Anniversary',
     'ZB': 'Icon Blue Limited Edition',
-    'ZC': 'Ghost of Yōtei Limited Edition',
+    'ZC': 'Astro Bot Joyful Limited Edition',
     'ZD': 'Marathon Limited Edition',
     'ZE': 'Genshin Impact Limited Edition',
     'ZF': '007 First Light Limited Edition',
+    'ZH': 'Grand Theft Auto VI Black Limited Edition',
+    'ZI': 'Grand Theft Auto VI White Limited Edition',
+    'ZJ': 'Marvel’s Wolverine Battle Yellow Limited Edition',
+    'ZK': 'Marvel’s Wolverine Adamantium Limited Edition',
+    'ZM': 'Gran Turismo Limited Edition',
   };
 
   const colorCode = serialNumber.slice(4, 6);

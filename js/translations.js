@@ -14,6 +14,7 @@ const available_langs = {
   "fa_fa": { "name": "فارسی", "file": "fa_fa.json", "direction": "rtl"},
   "fr_fr": { "name": "Français", "file": "fr_fr.json", "direction": "ltr"},
   "hu_hu": { "name": "Magyar", "file": "hu_hu.json", "direction": "ltr"},
+  "id_id": { "name": "Indonesia", "file": "id_id.json", "direction": "ltr"},
   "it_it": { "name": "Italiano", "file": "it_it.json", "direction": "ltr"},
   "jp_jp": { "name": "日本語", "file": "jp_jp.json", "direction": "ltr"},
   "ko_kr": { "name": "한국어", "file": "ko_kr.json", "direction": "ltr"},

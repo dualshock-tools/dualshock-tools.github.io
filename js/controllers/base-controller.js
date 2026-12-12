@@ -61,7 +61,7 @@ class BaseController {
   }
 
   /**
-   * Read the live usage statistics.
+   * Read the usage statistics.
    * @returns {Promise<Array|null>} Info items, or null when the controller does not provide them
    */
   async getStatistics() {

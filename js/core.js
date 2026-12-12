@@ -16,7 +16,7 @@ import {
   quicktest_handle_controller_input
 } from './modals/quick-test-modal.js';
 import { show_calibration_history_modal } from './modals/calibration-history-modal.js';
-import { init_stats_tab, start_stats, stop_stats, refresh_stats } from './stats-tab.js';
+import { load_stats, hide_stats } from './stats-tab.js';
 import { FinetuneHistory } from './finetune-history.js';
 import * as theme from './theme.js'
 
@@ -129,7 +129,6 @@ function gboot() {
 
     // Keep content clear of the fixed-bottom footer (which can wrap to multiple rows on narrow widths)
     adjustFooterClearance();
-    init_stats_tab();
     window.addEventListener('resize', adjustFooterClearance);
   }
 
@@ -425,7 +424,7 @@ async function continue_connection({data, device}) {
     }
 
     // Shows the Stats tab if the controller provides usage statistics
-    await start_stats(controllerInstance);
+    await load_stats(controllerInstance);
   } catch(err) {
     await disconnect();
     throw err;
@@ -437,7 +436,7 @@ async function continue_connection({data, device}) {
 
 async function disconnect() {
   la("disconnect");
-  stop_stats();
+  hide_stats();
   if(!controller?.isConnected()) {
     controller = null;
     return;
@@ -1211,7 +1210,7 @@ async function handleLanguageChange() {
 
   const { infoItems } = await controller.getDeviceInfo();
   render_info_to_dom(infoItems);
-  await refresh_stats();
+  await load_stats(controller.currentController);
 }
 
 function handleNvStatusUpdate(nv) {

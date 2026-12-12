@@ -601,16 +601,6 @@ class DS5Controller extends BaseController {
     return items;
   }
 
-  /**
-   * Run a 0x80/0x81 exchange without other exchanges interleaving: the statistics
-   * polling would otherwise steal the answers of concurrent requests.
-   */
-  withTestChannel(exchange) {
-    const result = (this.testChannel ?? Promise.resolve()).then(exchange);
-    this.testChannel = result.catch(() => {});
-    return result;
-  }
-
   async flash(progressCallback = null) {
     la("ds5_flash");
     try {
@@ -655,10 +645,8 @@ class DS5Controller extends BaseController {
   }
 
   async getBdAddr() {
-    const data = await this.withTestChannel(async () => {
-      await this.sendFeatureReport(0x80, [9,2]);
-      return await this.receiveFeatureReport(0x81);
-    });
+    await this.sendFeatureReport(0x80, [9,2]);
+    const data = await this.receiveFeatureReport(0x81);
     return format_mac_from_view(data, 4);
   }
 
@@ -668,10 +656,6 @@ class DS5Controller extends BaseController {
    * command (unsupported commands never get an answer, 0x81 just stays zeroed).
    */
   async testCommand(device, action, length) {
-    return this.withTestChannel(() => this._testCommand(device, action, length));
-  }
-
-  async _testCommand(device, action, length) {
     await this.sendFeatureReport(0x80, [device, action]);
     for (let attempt = 0; attempt < 5; attempt++) {
       const view = await this.receiveFeatureReport(0x81);
@@ -762,10 +746,6 @@ class DS5Controller extends BaseController {
    * pages (status 3 = more pages follow, 2 = last page). Returns a DataView over the block, or null.
    */
   async readTelemetry() {
-    return this.withTestChannel(() => this._readTelemetry());
-  }
-
-  async _readTelemetry() {
     try {
       await this.sendFeatureReport(0x80, [0x70, 1]);
       const block = new Uint8Array(DS5_TELEMETRY_PAGES * 56);
@@ -894,10 +874,8 @@ class DS5Controller extends BaseController {
 
   async queryNvStatus() {
     try {
-      const data = await this.withTestChannel(async () => {
-        await this.sendFeatureReport(0x80, [3,3]);
-        return await this.receiveFeatureReport(0x81);
-      });
+      await this.sendFeatureReport(0x80, [3,3]);
+      const data = await this.receiveFeatureReport(0x81);
       const ret = data.getUint32(1, false);
       if (ret === 0x15010100) {
         return { device: 'ds5', status: 'pending_reboot', locked: null, code: 4, raw: ret };

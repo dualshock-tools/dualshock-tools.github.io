@@ -2,87 +2,39 @@
 
 import { genCopyString } from './utils.js';
 
-const REFRESH_INTERVAL_MS = 1000;
 const CATEGORIES = ['usage', 'presses', 'errors', 'unconfirmed'];
 
-let source = null;       // controller being polled, null when statistics are unavailable
-let timer = null;
-let session = 0;         // bumped on stop, to discard answers of a previous controller
-let readingSession = null;
-const rendered = {};     // last HTML written to each card
+let session = 0; // bumped on hide, to discard answers of a previous controller
 
-export function init_stats_tab() {
-  // Polling stops by itself while the tab cannot be seen; these events resume it
-  $('#stats-tab').on('shown.bs.tab', refresh_stats);
-  $(document).on('hidden.bs.modal', refresh_stats);
-  document.addEventListener('visibilitychange', refresh_stats);
-}
-
-/** Show the Stats tab and start polling, if the controller provides statistics */
-export async function start_stats(controller) {
-  stop_stats();
+/**
+ * Read the statistics and show the Stats tab, if the controller provides them.
+ * They are read only once: the firmware does not update them while in use.
+ */
+export async function load_stats(controller) {
   const current = session;
-  const items = await read(controller);
+  let items = null;
+  try {
+    items = await controller.getStatistics();
+  } catch (error) {
+    console.warn('Could not read statistics:', error);
+  }
   if (current !== session || !items) return;
 
-  source = controller;
   render(items);
   $('#stats-tab').show();
-  schedule();
 }
 
-export function stop_stats() {
+export function hide_stats() {
   session++;
-  source = null;
-  clearTimeout(timer);
   if ($('#stats-tab').hasClass('active')) $('#controller-tab').tab('show');
   $('#stats-tab').hide();
   render([]);
-}
-
-/** Read and render now, unless the tab cannot be seen or a read is already running */
-export async function refresh_stats() {
-  const current = session;
-  if (!source || readingSession === current || !is_stats_visible()) return;
-
-  clearTimeout(timer);
-  readingSession = current;
-  const items = await read(source);
-  if (current !== session) return;
-
-  readingSession = null;
-  if (items) render(items);
-  schedule();
-}
-
-function schedule() {
-  clearTimeout(timer);
-  timer = setTimeout(refresh_stats, REFRESH_INTERVAL_MS);
-}
-
-function is_stats_visible() {
-  return $('#stats-tab').hasClass('active')
-    && document.visibilityState === 'visible'
-    && !document.querySelector('.modal.show');
-}
-
-async function read(controller) {
-  try {
-    return await controller.getStatistics();
-  } catch (error) {
-    console.warn('Could not read statistics:', error);
-    return null;
-  }
 }
 
 function render(items) {
   for (const category of CATEGORIES) {
     const entries = items.filter((item) => item.cat === category);
     const html = category === 'presses' ? press_bars_html(entries) : list_html(entries);
-    // Leave unchanged cards alone, so that selected text is not lost at every refresh
-    if (rendered[category] === html) continue;
-
-    rendered[category] = html;
     $('#stats-' + category).html(html);
     $('#stats-card-' + category).toggle(html !== '');
   }

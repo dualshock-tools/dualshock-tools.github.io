@@ -519,7 +519,9 @@ def analyze(log=None):
     # one language file (not only those absent from all of them), with the languages
     # that miss each one
     missing_by_language = {}
-    for string in used_strings:
+    # Whitelisted keys are not found in code, but every language must still have them
+    # once at least one language does
+    for string in used_strings | (WHITELIST_UNUSED & translation_keys_for_comparison):
         missing_langs = sorted(
             lang_code for lang_code, keys in keys_by_language_filtered.items() if string not in keys
         )

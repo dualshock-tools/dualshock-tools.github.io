@@ -521,7 +521,7 @@ class DS5Controller extends BaseController {
         { key: l("Serial Number"), value: serial_number, cat: "hw", copyable: true },
         { key: l("MCU Unique ID"), value: await this.getSystemInfo(1, 9, 9, false), cat: "hw", isExtra: true, copyable: true },
         { key: l("PCBA ID"), value: reverse_str(await this.getSystemInfo(1, 17, 14)), cat: "hw", isExtra: true },
-        { key: l("Battery Barcode"), value: await this.getSystemInfo(1, 24, 23), cat: "hw", isExtra: true, copyable: true },
+        { key: l("Battery Barcode"), value: await this.getSystemInfo(1, 24, 23), cat: "battery", isExtra: true, copyable: true },
         { key: l("VCM Left Barcode"), value: await this.getSystemInfo(1, 26, 16), cat: "hw", isExtra: true, copyable: true },
         { key: l("VCM Right Barcode"), value: await this.getSystemInfo(1, 28, 16), cat: "hw", isExtra: true, copyable: true },
 
@@ -542,8 +542,8 @@ class DS5Controller extends BaseController {
 
         // Many controllers (any board, incl. BDM-010 on 2024 firmware) and clones
         // don't answer the touchpad query
-        ...(touchpad_id !== l("error") ? [{ key: l("Touchpad ID"), value: touchpad_id, cat: "hw", isExtra: true, copyable: true }] : []),
-        ...(touchpad_fw !== l("error") ? [{ key: l("Touchpad FW Version"), value: touchpad_fw, cat: "fw", isExtra: true }] : []),
+        ...(touchpad_id !== l("error") ? [{ key: l("Touchpad ID"), value: touchpad_id, cat: "touchpad", isExtra: true, copyable: true }] : []),
+        ...(touchpad_fw !== l("error") ? [{ key: l("Touchpad FW Version"), value: touchpad_fw, cat: "touchpad", isExtra: true }] : []),
       ];
 
       const old_controller = build_date.search(/ 2020| 2021/);
@@ -576,9 +576,9 @@ class DS5Controller extends BaseController {
       // The ID starts with the touchpad ID and the version matches the end of the touchpad FW version
       if (report22?.id) {
         infoItems.push(
-          { key: l("Touchpad ID (0x22)"), value: report22.id, cat: "hw", isExtra: true, copyable: true },
-          { key: l("Touchpad FW Version (0x22)"), value: report22.version, cat: "fw", isExtra: true },
-          { key: l("Unknown Value (0x22)"), value: report22.value, cat: "fw", isExtra: true },
+          { key: l("Touchpad ID (0x22)"), value: report22.id, cat: "touchpad", isExtra: true, copyable: true },
+          { key: l("Touchpad FW Version (0x22)"), value: report22.version, cat: "touchpad", isExtra: true },
+          { key: l("Unknown Value (0x22)"), value: report22.value, cat: "touchpad", isExtra: true },
         );
       }
 
@@ -608,7 +608,7 @@ class DS5Controller extends BaseController {
 
   async getLiveInfo() {
     const items = [];
-    const live = (id, key, value) => items.push({ id, key, value, cat: "hw", isExtra: true });
+    const live = (id, key, value) => items.push({ id, key, value, cat: "battery", isExtra: true });
 
     const millivolts = await this.getBatteryVoltage();
     if (millivolts !== null)

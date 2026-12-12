@@ -1261,6 +1261,8 @@ function render_info_to_dom(infoItems) {
   $("#fwinfo").html("");
   $("#fwinfoextra-hw").html("");
   $("#fwinfoextra-fw").html("");
+  $("#fwinfoextra-battery").html("");
+  $("#fwinfoextra-touchpad").html("");
 
   if (!Array.isArray(infoItems)) return;
 
@@ -1284,6 +1286,10 @@ function render_info_to_dom(infoItems) {
       appendInfo(key, valueHtml, cat || "hw", copyable ?? false);
     }
   });
+
+  // These cards are only shown when the controller reports that data
+  for (const card of ["battery", "touchpad"])
+    $("#info-card-" + card).toggle($("#fwinfoextra-" + card).html() !== "");
 }
 
 function copyValueToClipboard(text) {

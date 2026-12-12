@@ -241,7 +241,6 @@
     "Please release the stick to center position before adjusting with D-pad buttons.": "Harap lepaskan stik ke posisi tengah sebelum melakukan penyesuaian menggunakan tombol D-pad.",
     "Please use a web browser with WebHID support (e.g. Google Chrome or Microsoft Edge) on a PC or Mac.": "Harap gunakan peramban web dengan dukungan WebHID (mis. Google Chrome atau Microsoft Edge) di PC atau Mac.",
     "Plug in headphones to the 3.5mm jack": "Colokkan headphone ke jack 3.5mm",
-    "Press L2 and R2 triggers to feel the trigger resistance.": "Tekan pemicu L2 dan R2 untuk merasakan ketahanan pemicu.",
     "Press [circle] to close, or [square] to start over": "Tekan [lingkaran] untuk menutup, atau [kotak] untuk mengulang dari awal",
     "Press [square] to Pass, [cross] to Fail, or [circle] to skip.": "Tekan [kotak] untuk Lulus, [silang] untuk Gagal, atau [lingkaran] untuk melewati.",
     "Press [square] to begin or [circle] to close": "Tekan [kotak] untuk mulai atau [lingkaran] untuk menutup",
@@ -393,5 +392,6 @@
     "Two fingers": "Dua jari",
     "click": "klik",
     "touch": "sentuh",
+    "Press L2 to feel the trigger resistance, then switch to R2 and press it.": "",
     "": ""
 }

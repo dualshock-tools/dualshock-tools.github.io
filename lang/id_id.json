@@ -289,7 +289,7 @@
     "This test checks the headphone jack functionality.": "Pengujian ini memeriksa fungsionalitas colokan headphone.",
     "This test checks the reliability of the USB port.": "Pengujian ini memeriksa keandalan port USB.",
     "This test will cycle through red, green, and blue colors on the controller lightbar, animate the player indicator lights, and flash the mute button.": "Pengujian ini akan memutar siklus warna merah, hijau, dan biru pada bilah lampu pengontrol, menganimasikan lampu indikator pemain, dan mengedipkan tombol bisu (mute).",
-    "This test will enable heavy resistance on both L2 and R2 triggers.": "Pengujian ini akan mengaktifkan ketahanan yang berat pada pemicu L2 dan R2.",
+    "This test will enable heavy resistance on one trigger at a time, starting with L2.": "Pengujian ini akan mengaktifkan ketahanan yang berat pada satu pemicu dalam satu waktu, dimulai dari L2.",
     "This utility cannot fix stick drift.": "Utilitas ini tidak dapat memperbaiki masalah stick drift.",
     "To store a custom calibration on the stick's internal memory, a <b>hardware modification</b> is required.": "Untuk menyimpan kalibrasi kustom pada memori internal stik, diperlukan <b>modifikasi perangkat keras</b>.",
     "Touchpad FW Version": "Versi FW Touchpad",

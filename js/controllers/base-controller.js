@@ -69,10 +69,10 @@ class BaseController {
   }
 
   /**
-   * Read the statistics that change while the controller is in use.
-   * @returns {Promise<Array>} Info items, each with the id of the statistic it updates
+   * Read the info values that change while the controller is in use.
+   * @returns {Promise<Array>} Info items, each with the id of the value it updates
    */
-  async getLiveStatistics() {
+  async getLiveInfo() {
     return [];
   }
 

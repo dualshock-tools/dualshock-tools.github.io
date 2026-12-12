@@ -2,26 +2,13 @@
 
 import { genCopyString } from './utils.js';
 
-const CATEGORIES = ['usage', 'presses', 'errors', 'unconfirmed'];
-
-const LIVE_INTERVAL_MS = 1000;
+const CATEGORIES = ['usage', 'presses', 'errors'];
 
 let session = 0; // bumped on hide, to discard answers of a previous controller
-let source = null; // controller whose live statistics are polled
-let timer = null;
-let reading = false;
-
-export function init_stats_tab() {
-  // Polling stops by itself while the tab cannot be seen; these events resume it
-  $('#stats-tab').on('shown.bs.tab', refresh_live);
-  $(document).on('hidden.bs.modal', refresh_live);
-  document.addEventListener('visibilitychange', refresh_live);
-}
 
 /**
  * Read the statistics and show the Stats tab, if the controller provides them.
- * The counters are read only once, as the firmware does not update them while in
- * use. Only the live statistics are polled, while the tab can be seen.
+ * They are read only once: the firmware does not update them while in use.
  */
 export async function load_stats(controller) {
   const current = session;
@@ -35,44 +22,13 @@ export async function load_stats(controller) {
 
   render(items);
   $('#stats-tab').show();
-  source = controller;
-  refresh_live();
 }
 
 export function hide_stats() {
   session++;
-  source = null;
-  clearTimeout(timer);
   if ($('#stats-tab').hasClass('active')) $('#controller-tab').tab('show');
   $('#stats-tab').hide();
   render([]);
-}
-
-async function refresh_live() {
-  clearTimeout(timer);
-  if (!source || reading || !is_stats_visible()) return;
-
-  const current = session;
-  reading = true;
-  try {
-    const items = await source.getLiveStatistics();
-    if (current === session) {
-      for (const { id, value } of items) $(`[data-stat="${id}"]`).text(value);
-    }
-  } catch (error) {
-    console.warn('Could not read live statistics:', error);
-  } finally {
-    reading = false;
-  }
-  // Also after a change of controller, so that the polling of the new one is not lost
-  clearTimeout(timer);
-  timer = setTimeout(refresh_live, LIVE_INTERVAL_MS);
-}
-
-function is_stats_visible() {
-  return $('#stats-tab').hasClass('active')
-    && document.visibilityState === 'visible'
-    && !document.querySelector('.modal.show');
 }
 
 function render(items) {
@@ -85,10 +41,10 @@ function render(items) {
 }
 
 function list_html(items) {
-  return items.map(({ id, key, value, copyable }) => {
+  return items.map(({ key, value, copyable }) => {
     const text = String(value ?? '');
     return '<dt class="text-muted col-sm-4 col-md-6 col-xl-5">' + escape_html(key) + '</dt>'
-      + '<dd class="col-sm-8 col-md-6 col-xl-7" style="text-align: right;"' + (id ? ` data-stat="${id}"` : '') + '>' + escape_html(text) + genCopyString(text, copyable) + '</dd>';
+      + '<dd class="col-sm-8 col-md-6 col-xl-7" style="text-align: right;">' + escape_html(text) + genCopyString(text, copyable) + '</dd>';
   }).join('');
 }
 

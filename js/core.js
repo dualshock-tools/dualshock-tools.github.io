@@ -16,7 +16,8 @@ import {
   quicktest_handle_controller_input
 } from './modals/quick-test-modal.js';
 import { show_calibration_history_modal } from './modals/calibration-history-modal.js';
-import { init_stats_tab, load_stats, hide_stats } from './stats-tab.js';
+import { load_stats, hide_stats } from './stats-tab.js';
+import { init_live_info, start_live_info, stop_live_info } from './live-info.js';
 import { FinetuneHistory } from './finetune-history.js';
 import * as theme from './theme.js'
 
@@ -129,7 +130,7 @@ function gboot() {
 
     // Keep content clear of the fixed-bottom footer (which can wrap to multiple rows on narrow widths)
     adjustFooterClearance();
-    init_stats_tab();
+    init_live_info();
     window.addEventListener('resize', adjustFooterClearance);
   }
 
@@ -426,6 +427,7 @@ async function continue_connection({data, device}) {
 
     // Shows the Stats tab if the controller provides usage statistics
     await load_stats(controllerInstance);
+    start_live_info(controllerInstance);
   } catch(err) {
     await disconnect();
     throw err;
@@ -438,6 +440,7 @@ async function continue_connection({data, device}) {
 async function disconnect() {
   la("disconnect");
   hide_stats();
+  stop_live_info();
   if(!controller?.isConnected()) {
     controller = null;
     return;
@@ -1262,7 +1265,7 @@ function render_info_to_dom(infoItems) {
   if (!Array.isArray(infoItems)) return;
 
   // Add new info items
-  infoItems.forEach(({key, value, addInfoIcon, severity, isExtra, cat, copyable}) => {
+  infoItems.forEach(({id, key, value, addInfoIcon, severity, isExtra, cat, copyable}) => {
     if (!key) return;
 
     // Compose value with optional info icon
@@ -1276,7 +1279,7 @@ function render_info_to_dom(infoItems) {
     }
 
     if (isExtra) {
-      appendInfoExtra(key, valueHtml, cat || "hw", copyable ?? false);
+      appendInfoExtra(key, valueHtml, cat || "hw", copyable ?? false, id);
     } else {
       appendInfo(key, valueHtml, cat || "hw", copyable ?? false);
     }
@@ -1291,9 +1294,9 @@ function copyValueToClipboard(text) {
   });
 }
 
-function appendInfoExtra(key, value, cat, copyable) {
+function appendInfoExtra(key, value, cat, copyable, id) {
   // TODO escape html
-  const s = '<dt class="text-muted col-sm-4 col-md-6 col-xl-5">' + key + '</dt><dd class="col-sm-8 col-md-6 col-xl-7" style="text-align: right;">' + value + genCopyString(value, copyable) + '</dd>';
+  const s = '<dt class="text-muted col-sm-4 col-md-6 col-xl-5">' + key + '</dt><dd class="col-sm-8 col-md-6 col-xl-7" style="text-align: right;"' + (id ? ` data-live="${id}"` : '') + '>' + value + genCopyString(value, copyable) + '</dd>';
   $("#fwinfoextra-" + cat).html($("#fwinfoextra-" + cat).html() + s);
 }
 

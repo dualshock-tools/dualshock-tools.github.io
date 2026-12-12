@@ -568,9 +568,7 @@ class DS5Controller extends BaseController {
       if (host_addr)
         infoItems.push({ key: l("Paired Host Address"), value: host_addr, cat: "hw", isExtra: true });
 
-      const battery_mv = await this.getBatteryVoltage();
-      if (battery_mv !== null)
-        infoItems.push({ key: l("Battery Voltage"), value: (battery_mv / 1000).toFixed(2) + " V", cat: "hw", isExtra: true });
+      infoItems.push(...await this.getLiveInfo());
 
       if (report22?.bt_patch)
         infoItems.push({ key: l("BT Patch Version"), value: "0x" + dec2hex32(report22.bt_patch), cat: "fw", isExtra: true });
@@ -605,20 +603,27 @@ class DS5Controller extends BaseController {
     if (!telemetry) return null;
     const items = this.telemetryDecoder(telemetry);
 
-    items.push(...await this.getLiveStatistics());
+    return items;
+  }
+
+  async getLiveInfo() {
+    const items = [];
+    const live = (id, key, value) => items.push({ id, key, value, cat: "hw", isExtra: true });
+
+    const millivolts = await this.getBatteryVoltage();
+    if (millivolts !== null)
+      live("battery-voltage", l("Battery Voltage"), (millivolts / 1000).toFixed(2) + " V");
+
+    const temperature = await this.getTemperatureRaw();
+    if (temperature !== null)
+      live("temperature", l("Battery Temperature (estimated)"), formatTemperature(temperature));
 
     return items;
   }
 
-  async getLiveStatistics() {
-    const raw = await this.getTemperatureRaw();
-    if (raw === null) return [];
-    return [{ id: "temperature", key: l("Temperature (estimated)"), value: formatTemperature(raw), cat: "unconfirmed" }];
-  }
-
   /**
    * Run a 0x80/0x81 exchange without other exchanges interleaving: the live
-   * statistics polling would otherwise steal the answers of concurrent requests.
+   * info polling would otherwise steal the answers of concurrent requests.
    */
   withTestChannel(exchange) {
     const result = (this.testChannel ?? Promise.resolve()).then(exchange);
@@ -718,7 +723,7 @@ class DS5Controller extends BaseController {
     }
   }
 
-  /** Word 1 of test command (4,3), whose word 0 mirrors the battery voltage; likely a thermistor reading, or null. */
+  /** Word 1 of test command (4,3), whose word 0 mirrors the battery voltage; likely the battery thermistor, or null. */
   async getTemperatureRaw() {
     try {
       const data = await this.testCommand(4, 3, 4);

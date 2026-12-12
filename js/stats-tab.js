@@ -43,8 +43,11 @@ function render(items) {
 function list_html(items) {
   return items.map(({ key, value, copyable }) => {
     const text = String(value ?? '');
-    return '<dt class="text-muted col-sm-4 col-md-6 col-xl-5">' + escape_html(key) + '</dt>'
-      + '<dd class="col-sm-8 col-md-6 col-xl-7" style="text-align: right;">' + escape_html(text) + genCopyString(text, copyable) + '</dd>';
+    // Values are short: they take only the width they need, the label gets the rest
+    return '<div class="col-12 d-flex gap-3">'
+      + '<dt class="text-muted flex-grow-1">' + escape_html(key) + '</dt>'
+      + '<dd class="flex-shrink-0 text-end">' + escape_html(text) + genCopyString(text, copyable) + '</dd>'
+      + '</div>';
   }).join('');
 }
 

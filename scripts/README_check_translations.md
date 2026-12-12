@@ -4,16 +4,17 @@ This script analyzes the DualShock Tools codebase to find translation strings an
 
 ## Features
 
-To apply the results automatically, run `python3 scripts/process_lang.py --auto` (add `--dry-run` to only print what would change): missing strings are added to every language file with an empty translation and unused (non-whitelisted) strings are removed.
+To apply the results automatically, run `python3 scripts/process_lang.py --auto` (add `--dry-run` to only print what would change): missing strings are added with an empty translation to every language file that lacks them and unused (non-whitelisted) strings are removed.
 
 ### 1. **Source Code Analysis**
 
 - Scans HTML files for elements with the `ds-i18n` class
 - Scans JavaScript files for strings passed to the `l()` function
 - Handles both `l()` and `this.l()` function calls
-- Parses full JavaScript string literals, so strings with escaped quotes (e.g. `l('the controller\'s touchpad')`) or apostrophes inside double quotes are captured whole and compared using their runtime (unescaped) value
-- Strips simple HTML formatting tags (`<b>`, `<i>`, `<em>`, `<strong>`, `<span>`)
-- Decodes HTML entities and normalizes whitespace
+- Tokenizes JavaScript (strings, template literals with nested `${...}`, regex literals, comments), so strings with escaped or mixed quotes (e.g. `l('the controller\'s touchpad')`), `//` or `/*` inside strings (e.g. URLs) and calls split across lines are captured whole and compared using their runtime (unescaped) value
+- Joins constant concatenations such as `l("first part " + "second part")`; calls with a dynamic argument (a variable or a template literal with `${...}`) are skipped and their strings must be whitelisted
+- Finds `ds-i18n` elements built from HTML inside JavaScript strings, unescaping their text (e.g. `'<p class="ds-i18n">Don\'t</p>'` → `Don't`)
+- Keeps the element content as the browser's `innerHTML` (simple formatting tags like `<b>`, `<i>`, `<em>`, `<strong>`, `<span>` and HTML entities such as `&amp;` are part of the key); elements with other nested HTML are skipped
 - **Automatically ignores commented-out code:**
   - HTML comments (`<!-- ... -->`)
   - JavaScript single-line comments (`// ...`)
@@ -45,7 +46,7 @@ The whitelist is defined in the script and can be updated as needed. Whitelisted
 
 Identifies two types of issues:
 
-- **Missing translations**: Strings used in code but not in translation files
+- **Missing translations**: Strings used in code but absent from at least one translation file
 - **Unused translations**: Strings in translation files but no longer used in code (excluding whitelisted strings)
 
 ### 5. **Clickable File References & Language Tracking**

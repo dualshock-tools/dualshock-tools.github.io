@@ -4,7 +4,7 @@
 #
 # This script analyzes the source files to find translation strings and compares
 # them with the language files to identify:
-# - Strings that are used in code but missing from translation files
+# - Strings that are used in code but missing from one or more translation files
 # - Strings that are in translation files but no longer used in code
 #
 # The script extracts translation strings from:
@@ -16,6 +16,8 @@
 # - HTML comments (<!-- ... -->)
 # - JavaScript single-line comments (// ...)
 # - JavaScript multi-line comments (/* ... */)
+# JavaScript is tokenized (see scan_js), so quotes, '//' or '/*' inside strings
+# and regex literals do not confuse the extraction.
 #
 # Usage:
 #   python3 scripts/check_translations.py           # Normal output
@@ -56,7 +58,6 @@ EXCLUDE_PATTERNS = [
 # Whitelist of strings that are in language files but should be ignored by unused check
 # These strings may be used dynamically, in comments, or reserved for future use
 WHITELIST_UNUSED = {
-    "(beta)",
     "30th Anniversary",
     "Astro Bot",
     "Chroma Indigo",
@@ -91,8 +92,6 @@ WHITELIST_UNUSED = {
     "Marvel’s Wolverine Adamantium Limited Edition",
     "Gran Turismo Limited Edition",
 
-    "Sony DualSense",
-    "Sony DualSense Edge",
     "Sony DualShock 4 V1",
     "Sony DualShock 4 V2",
 
@@ -106,11 +105,9 @@ WHITELIST_UNUSED = {
     "Your device might not be a genuine Sony controller. If it is not a clone then please report this issue.",
 
     "Adaptive Trigger",
-    "Buttons",
     "Haptic Vibration",
     "Headphone Jack",
     "Lights",
-    "Microphone",
     "Speaker",
     "USB Connector",
 }
@@ -122,24 +119,6 @@ def should_exclude_string(text):
         if re.match(pattern, text):
             return True
     return False
-
-# Matches a complete JavaScript string literal, honoring backslash escapes and
-# requiring the closing quote to match the opening one. This lets strings such as
-# l('the controller\'s touchpad') or l("the controller's touchpad") be captured
-# in full instead of being cut off (or skipped) at the embedded quote.
-# Groups 1/2/3 hold the raw body for double-, single- and backtick-quoted literals.
-JS_STRING_LITERAL = (
-    r'(?:"((?:[^"\\\n]|\\.)*)"'
-    r"|'((?:[^'\\\n]|\\.)*)'"
-    r'|`((?:[^`\\]|\\[\s\S])*)`)'
-)
-
-# l("string"), l('string'), l(`string`) and this.l(...)
-# Use word boundary \b to ensure 'l' is not part of a larger word (e.g., .html)
-L_CALL_PATTERN = r'(?:this\.)?\bl\s*\(\s*' + JS_STRING_LITERAL + r'\s*\)'
-
-# ${l('string')} inside template literals
-TEMPLATE_L_CALL_PATTERN = r'\$\{l\s*\(\s*' + JS_STRING_LITERAL + r'\s*\)\}'
 
 _SIMPLE_JS_ESCAPES = {
     'n': '\n', 't': '\t', 'r': '\r', 'b': '\b', 'f': '\f', 'v': '\v', '0': '\0',
@@ -163,13 +142,150 @@ def unescape_js_string(raw):
 
     return re.sub(r'\\(x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|\n|.)', replace, raw, flags=re.DOTALL)
 
-def js_string_from_match(match, first_group=1):
-    """Return the unescaped string from whichever quote-style group matched."""
-    for group in range(first_group, first_group + 3):
-        raw = match.group(group)
-        if raw is not None:
-            return unescape_js_string(raw)
-    return None
+# Characters and keywords after which a '/' starts a regular expression literal
+# rather than a division (good enough for the code in this repository).
+_REGEX_PRECEDERS = set('(,=:[!&|?{};+-*%<>~^')
+_REGEX_KEYWORDS = {'return', 'typeof', 'case', 'do', 'else', 'in', 'of', 'new',
+                   'delete', 'void', 'throw', 'yield', 'await'}
+
+
+def scan_js(src):
+    """Tokenize JavaScript just enough to tell code, comments and literals apart.
+
+    Returns (code, literals):
+        - code: a copy of src with the same length (so offsets and line numbers
+          stay valid) where comments and the text of string/template literals are
+          replaced by spaces. Quote characters and the code inside template
+          ${...} placeholders are kept, so l(...) calls can be searched in it
+          without being fooled by '//' in URLs, '/*' in strings, apostrophes, etc.
+        - literals: dict start offset → (quote, raw_body, end offset), where start
+          is the offset of the opening quote and end the offset after the closing one.
+          raw_body is the text between the quotes, escapes not decoded.
+    """
+    n = len(src)
+    out = list(src)
+    literals = {}
+
+    def blank(a, b):
+        for k in range(a, b):
+            if out[k] != '\n':
+                out[k] = ' '
+
+    def scan_code(i, stop_at_brace):
+        depth = 0
+        last = ''  # last significant token, used to tell a regex from a division
+        while i < n:
+            c = src[i]
+            if c == '/' and src.startswith('//', i):
+                j = src.find('\n', i)
+                j = n if j < 0 else j
+                blank(i, j)
+                i = j
+            elif c == '/' and src.startswith('/*', i):
+                j = src.find('*/', i + 2)
+                j = n if j < 0 else j + 2
+                blank(i, j)
+                i = j
+            elif c in '"\'':
+                j = i + 1
+                while j < n and src[j] != c and src[j] != '\n':
+                    j += 2 if src[j] == '\\' else 1
+                literals[i] = (c, src[i + 1:j], j + 1)
+                blank(i + 1, j)
+                i, last = j + 1, '"'
+            elif c == '`':
+                j = scan_template(i + 1)
+                literals[i] = (c, src[i + 1:j - 1], j)
+                i, last = j, '"'
+            elif c == '/' and (last == '' or last in _REGEX_PRECEDERS or last in _REGEX_KEYWORDS):
+                j, in_class = i + 1, False
+                while j < n and src[j] != '\n' and (src[j] != '/' or in_class):
+                    if src[j] == '\\':
+                        j += 1
+                    elif src[j] == '[':
+                        in_class = True
+                    elif src[j] == ']':
+                        in_class = False
+                    j += 1
+                blank(i + 1, j)
+                i, last = j + 1, ')'
+            elif c.isalnum() or c in '_$':
+                j = i
+                while j < n and (src[j].isalnum() or src[j] in '_$'):
+                    j += 1
+                i, last = j, src[i:j]
+            elif c.isspace():
+                i += 1
+            else:
+                if c == '{':
+                    depth += 1
+                elif c == '}':
+                    if depth == 0 and stop_at_brace:
+                        return i + 1
+                    depth -= 1
+                i, last = i + 1, c
+        return n
+
+    def scan_template(i):
+        """Scan a template literal body starting at i; return the offset after the closing backtick."""
+        text_start = i
+        while i < n:
+            c = src[i]
+            if c == '\\':
+                i += 2
+            elif c == '`':
+                blank(text_start, i)
+                return i + 1
+            elif src.startswith('${', i):
+                blank(text_start, i)
+                i = scan_code(i + 2, stop_at_brace=True)
+                text_start = i
+            else:
+                i += 1
+        blank(text_start, n)
+        return n
+
+    scan_code(0, stop_at_brace=False)
+    return ''.join(out), literals
+
+
+# l(...) and this.l(...); \b keeps 'l' from being the end of a longer name (e.g. .html)
+L_CALL_START = re.compile(r'(?:this\.)?\bl\s*\(\s*')
+
+
+def find_l_calls(src):
+    """Yield (offset, text) for every l() call whose argument is a constant string.
+
+    The argument may be a single literal or several literals joined with '+'.
+    Calls with a dynamic argument (a variable, or a template literal with ${...})
+    are skipped: their strings must be whitelisted.
+    """
+    code, literals = scan_js(src)
+    for match in L_CALL_START.finditer(code):
+        i, parts = match.end(), []
+        while i in literals:
+            quote, raw, end = literals[i]
+            if quote == '`' and '${' in raw:
+                parts = None
+                break
+            parts.append(unescape_js_string(raw))
+            i = end
+            while i < len(code) and code[i].isspace():
+                i += 1
+            if i < len(code) and code[i] == '+':
+                i += 1
+                while i < len(code) and code[i].isspace():
+                    i += 1
+                continue
+            break
+        if parts and i < len(code) and code[i] == ')':
+            yield match.start(), ''.join(parts)
+
+
+# An element with the ds-i18n class inside a JS string. The quotes around the class
+# attribute may be escaped (class=\"ds-i18n\") when the string uses the same quote.
+HTML_I18N_IN_JS = re.compile(
+    r'<(\w+)[^>]*class=\\?["\'](?:[^"\'\\]|\\(?!["\']))*\bds-i18n\b[^>]*>(.*?)</\1>', re.DOTALL)
 
 def find_html_files():
     """Find all HTML files in the project."""
@@ -243,133 +359,56 @@ def extract_ds_i18n_strings(html_files):
 
     return strings
 
+def _add_location(strings, text, js_file, src, offset):
+    line_num = src.count('\n', 0, offset) + 1
+    col_num = offset - src.rfind('\n', 0, offset)
+    strings.setdefault(text, []).append({'file': str(js_file), 'line': line_num, 'col': col_num})
+
 def extract_l_function_strings(js_files):
     """Extract strings passed to l() function in JavaScript files.
 
-    Automatically ignores JavaScript comments (// and /* ... */) before extraction.
+    The source is tokenized (see scan_js), so comments are ignored and quotes,
+    apostrophes, '//' or '/*' inside strings do not confuse the extraction.
     """
-    strings = {}  # Changed to dict to track locations
-
-    # Pattern to match l("string") or l('string') or this.l("string") or this.l('string'),
-    # including strings that contain escaped quotes such as l('the controller\'s touchpad')
-    pattern = L_CALL_PATTERN
-
+    strings = {}
     for js_file in js_files:
         try:
-            with open(js_file, 'r', encoding='utf-8') as f:
-                content = f.read()
-
-                # Remove JavaScript comments before processing
-                # Remove single-line comments (// ...)
-                content = re.sub(r'//.*?$', '', content, flags=re.MULTILINE)
-                # Remove multi-line comments (/* ... */)
-                content = re.sub(r'/\*.*?\*/', '', content, flags=re.DOTALL)
-
-                # Find all matches
-                matches = re.finditer(pattern, content)
-                for match in matches:
-                    text = js_string_from_match(match)
-                    if text:
-                        # Calculate line and column number
-                        line_num = content[:match.start()].count('\n') + 1
-                        col_num = match.start() - content[:match.start()].rfind('\n')
-
-                        # Store location info
-                        if text not in strings:
-                            strings[text] = []
-                        strings[text].append({
-                            'file': str(js_file),
-                            'line': line_num,
-                            'col': col_num
-                        })
-
+            src = js_file.read_text(encoding='utf-8')
+            for offset, text in find_l_calls(src):
+                if text:
+                    _add_location(strings, text, js_file, src, offset)
         except Exception as e:
             print(f"Error reading {js_file}: {e}")
-
     return strings
 
 def extract_html_strings_from_js(js_files):
-    """Extract strings from HTML embedded in JavaScript files.
+    """Extract the text of ds-i18n elements built from HTML inside JavaScript strings.
 
-    This function looks for HTML strings in JavaScript that contain elements with ds-i18n class.
-    Automatically ignores JavaScript comments (// and /* ... */) before extraction.
+    Each string literal is checked on its own, and the text is unescaped so the key
+    is the runtime value (e.g. 'Don\\'t' → "Don't"). Elements whose text contains a
+    ${...} placeholder are dynamic and skipped: l() calls inside them are already
+    found by extract_l_function_strings.
     """
-    strings = {}  # Dict to track locations
-
-    # Pattern to match elements with ds-i18n class in HTML strings
-    # This handles HTML within JavaScript strings (both single and double quotes)
-    pattern = r'<(\w+)[^>]*class=["\'`][^"\'`]*ds-i18n[^"\'`]*["\'`][^>]*>(.*?)</\1>'
-
-    # Pattern to match template literal function calls like ${l('string')} or ${l("string")},
-    # including strings that contain escaped quotes
-    template_literal_pattern = TEMPLATE_L_CALL_PATTERN
-
+    strings = {}
     for js_file in js_files:
         try:
-            with open(js_file, 'r', encoding='utf-8') as f:
-                content = f.read()
-                original_content = content  # Keep original for line number calculation
-
-                # Remove JavaScript comments before processing
-                # Remove single-line comments (// ...)
-                content = re.sub(r'//.*?$', '', content, flags=re.MULTILINE)
-                # Remove multi-line comments (/* ... */)
-                content = re.sub(r'/\*.*?\*/', '', content, flags=re.DOTALL)
-
-                # Find all matches (DOTALL flag allows . to match newlines)
-                matches = re.finditer(pattern, content, re.DOTALL)
-                for match in matches:
+            src = js_file.read_text(encoding='utf-8')
+            _, literals = scan_js(src)
+            for start, (quote, raw, _end) in literals.items():
+                if 'ds-i18n' not in raw:
+                    continue
+                for match in HTML_I18N_IN_JS.finditer(raw):
                     text = match.group(2)
-
-                    # Skip if contains complex nested HTML tags
-                    # Allow simple formatting tags like <b>, <i>, <em>, <strong>, <span>
-                    if '<' in text and '>' in text:
-                        # Check if it contains only simple formatting tags
-                        # Remove simple formatting tags temporarily to check for other HTML
-                        text_without_simple_tags = re.sub(r'</?(?:b|i|em|strong|span)>', '', text)
-                        if '<' in text_without_simple_tags:
-                            # Contains other HTML elements (complex content), skip it
-                            continue
-                        # Otherwise, keep the original text with simple formatting tags
-
+                    if '${' in text:
+                        continue
+                    text = unescape_js_string(text)
+                    # Skip complex content; allow simple formatting tags only
+                    if '<' in re.sub(r'</?(?:b|i|em|strong|span)>', '', text):
+                        continue
                     if text:
-                        # Extract any template literal function calls like ${l('string')}
-                        template_matches = re.finditer(template_literal_pattern, text)
-                        for template_match in template_matches:
-                            extracted_string = js_string_from_match(template_match)
-                            if extracted_string:
-                                # Calculate line and column number using original content
-                                line_num = original_content[:match.start()].count('\n') + 1
-                                col_num = match.start() - original_content[:match.start()].rfind('\n')
-
-                                # Store location info
-                                if extracted_string not in strings:
-                                    strings[extracted_string] = []
-                                strings[extracted_string].append({
-                                    'file': str(js_file),
-                                    'line': line_num,
-                                    'col': col_num
-                                })
-
-                        # Also handle text that doesn't contain template literal patterns
-                        # (for backwards compatibility with non-template literal strings)
-                        if not re.search(template_literal_pattern, text):
-                            # Calculate line and column number using original content
-                            line_num = original_content[:match.start()].count('\n') + 1
-                            col_num = match.start() - original_content[:match.start()].rfind('\n')
-
-                            # Store location info
-                            if text not in strings:
-                                strings[text] = []
-                            strings[text].append({
-                                'file': str(js_file),
-                                'line': line_num,
-                                'col': col_num
-                            })
-
+                        _add_location(strings, text, js_file, src, start + 1 + match.start())
         except Exception as e:
             print(f"Error reading {js_file}: {e}")
-
     return strings
 
 def load_translation_keys():
@@ -476,15 +515,17 @@ def analyze(log=None):
     translation_keys_for_comparison = translation_keys - SPECIAL_KEYS
     keys_by_language_filtered = {lang_code: keys - SPECIAL_KEYS for lang_code, keys in keys_by_language.items()}
 
-    # Find missing translations (used in code but not in translation files)
-    missing_translations = used_strings - translation_keys_for_comparison
-
-    # For each missing translation, find which languages are missing it
+    # Find missing translations: strings used in code that are absent from at least
+    # one language file (not only those absent from all of them), with the languages
+    # that miss each one
     missing_by_language = {}
-    for string in missing_translations:
-        missing_by_language[string] = sorted(
+    for string in used_strings:
+        missing_langs = sorted(
             lang_code for lang_code, keys in keys_by_language_filtered.items() if string not in keys
         )
+        if missing_langs:
+            missing_by_language[string] = missing_langs
+    missing_translations = set(missing_by_language)
 
     # Find unused translations (in translation files but not used in code)
     # Exclude whitelisted strings from unused check
@@ -557,7 +598,7 @@ def main():
 
     if missing_translations:
         print(f"⚠️  MISSING TRANSLATIONS ({len(missing_translations)} strings)")
-        print("These strings are used in code but not found in translation files:")
+        print("These strings are used in code but missing from one or more translation files:")
         print("-" * 80)
         for string in sorted(missing_translations):
             print(f"  - \"{string}\"")

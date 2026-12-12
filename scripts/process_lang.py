@@ -10,8 +10,9 @@
 # ./lang/ so the correct command should be `python3 scripts/process_lang.py`.
 #
 # Run with --auto to skip the manual lists: the strings reported by
-# check_translations.py are used instead (missing strings are added, unused
-# strings are removed; whitelisted strings are left alone). Combine with
+# check_translations.py are used instead (missing strings are added to the
+# language files that lack them, unused strings are removed; whitelisted strings
+# are left alone). Combine with
 # --dry-run to only print what would change.
 #
 # Lines can be pasted straight from the JavaScript source, e.g.
@@ -61,7 +62,7 @@ if AUTO:
         print("[AUTO]   - '%s'" % (i, ))
 
 def process_file(filename):
-    x = json.loads(open(filename, "r").read())
+    x = json.loads(open(filename, "r", encoding="utf-8").read())
 
     modified = False
     for i in data["remove"]:
@@ -72,7 +73,9 @@ def process_file(filename):
             print("[REMOVE] %s: Cannot find '%s'" % (filename, i))
     for i in data["add"]:
         if i in x:
-            print("[ADD] %s: '%s' already present" % (filename, i))
+            # With --auto a string is added only where it is missing, so this is expected
+            if not AUTO:
+                print("[ADD] %s: '%s' already present" % (filename, i))
         else:
             x[i] = ""
             modified = True
@@ -112,4 +115,4 @@ for i in files:
         continue
     print("%s: writing changes" % (i, ))
 
-    open("lang/" + i, "w").write(new_file)
+    open("lang/" + i, "w", encoding="utf-8").write(new_file)

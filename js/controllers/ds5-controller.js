@@ -166,8 +166,8 @@ function telemetryToInfoItems(view) {
     usage(l("Right Stick Round Trips (X / Y)"), telemetryU32(view, 98) + " / " + telemetryU32(view, 104)),
     usage(l("Left Stick Range (X / Y)"), telemetryU16(view, 90) + " / " + telemetryU16(view, 96)),
     usage(l("Right Stick Range (X / Y)"), telemetryU16(view, 102) + " / " + telemetryU16(view, 108)),
-    press(l("Touchpad Touches"), telemetryU32(view, 110 + 14 * 4)),
-    press(l("Touchpad Clicks"), telemetryU32(view, 110 + 15 * 4)),
+    press(l("TP Touches"), telemetryU32(view, 110 + 14 * 4)),
+    press(l("TP Clicks"), telemetryU32(view, 110 + 15 * 4)),
   ];
   DS5_TELEMETRY_BUTTONS.forEach((name, i) => {
     if (name)
@@ -232,8 +232,8 @@ function edgeTelemetryToInfoItems(view) {
   items.push(press('R1', counter(12)));
   stops.forEach((stop, i) => items.push(press(`R2 (${stop})`, counter(13 + i))));
   items.push(
-    press(l("Touchpad Touches"), counter(16)),
-    press(l("Touchpad Clicks"), counter(17)),
+    press(l("TP Touches"), counter(16)),
+    press(l("TP Clicks"), counter(17)),
     press('Options', counter(18)),
     press('Create', counter(19)),
     press('PS', counter(20)),

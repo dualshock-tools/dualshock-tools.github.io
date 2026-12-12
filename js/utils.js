@@ -144,3 +144,16 @@ export function formatLocalizedDate(timestamp) {
   const locale = getLocaleForDateFormatting();
   return new Date(timestamp).toLocaleString(locale);
 }
+
+/**
+ * Markup of the "copy to clipboard" icon shown next to a value
+ */
+export function genCopyString(value, copyable) {
+  if(!copyable)
+    return '';
+
+  const cleanStringRegex = value.match(/^[A-Za-z0-9_.-]+/);
+  const escapedValue = cleanStringRegex ? cleanStringRegex[0] : "";
+
+  return '&nbsp;<i style="cursor:pointer;" class="fa-regular fa-copy" onclick=\'copyValueToClipboard("' + escapedValue + '")\'></i>';
+}

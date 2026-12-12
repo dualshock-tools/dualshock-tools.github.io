@@ -99,8 +99,8 @@ function formatDuration(totalSeconds) {
 
 // Fields shared by both layouts (offsets 17..85)
 function telemetryCommonItems(view) {
-  const usage = (key, value) => ({ key, value, cat: "usage", isExtra: true });
-  const error = (key, value) => ({ key, value, cat: "errors", isExtra: true });
+  const usage = (key, value) => ({ key, value, cat: "usage" });
+  const error = (key, value) => ({ key, value, cat: "errors" });
   return [
     usage(l("Total Active Time"), formatDuration(telemetryU32(view, 21))),
     usage(l("Total Charging Time"), formatDuration(telemetryU32(view, 25))),
@@ -133,8 +133,8 @@ function telemetryCommonItems(view) {
 }
 
 function telemetryToInfoItems(view) {
-  const usage = (key, value) => ({ key, value, cat: "usage", isExtra: true });
-  const press = (key, value) => ({ key, value, cat: "presses", isExtra: true });
+  const usage = (key, value) => ({ key, value, cat: "usage" });
+  const press = (key, value) => ({ key, value, cat: "presses" });
   const items = [
     ...telemetryCommonItems(view),
     usage(l("Left Stick Round Trips (X / Y)"), telemetryU32(view, 86) + " / " + telemetryU32(view, 92)),
@@ -174,8 +174,8 @@ function edgeTelemetryModule(view, index) {
 }
 
 function edgeTelemetryToInfoItems(view) {
-  const usage = (key, value, copyable) => ({ key, value, cat: "usage", isExtra: true, copyable });
-  const press = (key, value) => ({ key, value, cat: "presses", isExtra: true });
+  const usage = (key, value, copyable) => ({ key, value, cat: "usage", copyable });
+  const press = (key, value) => ({ key, value, cat: "presses" });
   const counter = (i) => telemetryU32(view, DS5_EDGE_TELEMETRY_BUTTONS_OFFSET + i * 4);
   const stops = [l("Short"), l("Middle"), l("Full")];
 
@@ -562,26 +562,11 @@ class DS5Controller extends BaseController {
       if (report22?.bt_patch)
         infoItems.push({ key: l("BT Patch Version"), value: "0x" + dec2hex32(report22.bt_patch), cat: "fw", isExtra: true });
 
-      // Fields with no documented meaning; shown in their own card
-      const unconfirmed = (key, value) => ({ key, value, cat: "unconfirmed", isExtra: true });
-      if (report22?.id) {
-        infoItems.push(
-          unconfirmed(l("Unknown ID (0x22)"), report22.id),
-          unconfirmed(l("Unknown Version (0x22)"), report22.version),
-          unconfirmed(l("Unknown Value (0x22)"), report22.value),
-        );
-      }
-
-      const cmd43_word1 = await this.getCmd43Word1();
-      if (cmd43_word1 !== null)
-        infoItems.push(unconfirmed(l("Unknown (cmd 4,3)"), String(cmd43_word1)));
-
+      // Clones may ignore the test command and hang the transfer, so never poll them
       const telemetry_min = is_edge ? DS5_EDGE_TELEMETRY_MIN_UPDATE_VERSION : DS5_TELEMETRY_MIN_UPDATE_VERSION;
-      if (updversion >= telemetry_min) {
-        const telemetry = await this.readTelemetry();
-        if (telemetry)
-          infoItems.push(...(is_edge ? edgeTelemetryToInfoItems(telemetry) : telemetryToInfoItems(telemetry)));
-      }
+      this.telemetryDecoder = null;
+      if (!clone_reason && updversion >= telemetry_min)
+        this.telemetryDecoder = is_edge ? edgeTelemetryToInfoItems : telemetryToInfoItems;
 
       const pending_reboot = (nv?.status === 'pending_reboot');
 
@@ -590,6 +575,40 @@ class DS5Controller extends BaseController {
       la("ds5_info_error", {"r": error})
       return { ok: false, error, disable_bits: 1 };
     }
+  }
+
+  async getStatistics() {
+    if (!this.telemetryDecoder) return null;
+    const telemetry = await this.readTelemetry();
+    if (!telemetry) return null;
+    const items = this.telemetryDecoder(telemetry);
+
+    // Fields with no documented meaning; shown in their own card
+    const unconfirmed = (key, value) => ({ key, value, cat: "unconfirmed" });
+    const report22 = await this.getReport22();
+    if (report22?.id) {
+      items.push(
+        unconfirmed(l("Unknown ID (0x22)"), report22.id),
+        unconfirmed(l("Unknown Version (0x22)"), report22.version),
+        unconfirmed(l("Unknown Value (0x22)"), report22.value),
+      );
+    }
+
+    const cmd43_word1 = await this.getCmd43Word1();
+    if (cmd43_word1 !== null)
+      items.push(unconfirmed(l("Unknown (cmd 4,3)"), String(cmd43_word1)));
+
+    return items;
+  }
+
+  /**
+   * Run a 0x80/0x81 exchange without other exchanges interleaving: the statistics
+   * polling would otherwise steal the answers of concurrent requests.
+   */
+  withTestChannel(exchange) {
+    const result = (this.testChannel ?? Promise.resolve()).then(exchange);
+    this.testChannel = result.catch(() => {});
+    return result;
   }
 
   async flash(progressCallback = null) {
@@ -636,8 +655,10 @@ class DS5Controller extends BaseController {
   }
 
   async getBdAddr() {
-    await this.sendFeatureReport(0x80, [9,2]);
-    const data = await this.receiveFeatureReport(0x81);
+    const data = await this.withTestChannel(async () => {
+      await this.sendFeatureReport(0x80, [9,2]);
+      return await this.receiveFeatureReport(0x81);
+    });
     return format_mac_from_view(data, 4);
   }
 
@@ -647,6 +668,10 @@ class DS5Controller extends BaseController {
    * command (unsupported commands never get an answer, 0x81 just stays zeroed).
    */
   async testCommand(device, action, length) {
+    return this.withTestChannel(() => this._testCommand(device, action, length));
+  }
+
+  async _testCommand(device, action, length) {
     await this.sendFeatureReport(0x80, [device, action]);
     for (let attempt = 0; attempt < 5; attempt++) {
       const view = await this.receiveFeatureReport(0x81);
@@ -737,6 +762,10 @@ class DS5Controller extends BaseController {
    * pages (status 3 = more pages follow, 2 = last page). Returns a DataView over the block, or null.
    */
   async readTelemetry() {
+    return this.withTestChannel(() => this._readTelemetry());
+  }
+
+  async _readTelemetry() {
     try {
       await this.sendFeatureReport(0x80, [0x70, 1]);
       const block = new Uint8Array(DS5_TELEMETRY_PAGES * 56);
@@ -865,8 +894,10 @@ class DS5Controller extends BaseController {
 
   async queryNvStatus() {
     try {
-      await this.sendFeatureReport(0x80, [3,3]);
-      const data = await this.receiveFeatureReport(0x81);
+      const data = await this.withTestChannel(async () => {
+        await this.sendFeatureReport(0x80, [3,3]);
+        return await this.receiveFeatureReport(0x81);
+      });
       const ret = data.getUint32(1, false);
       if (ret === 0x15010100) {
         return { device: 'ds5', status: 'pending_reboot', locked: null, code: 4, raw: ret };

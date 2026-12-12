@@ -1,6 +1,6 @@
 'use strict';
 
-import { sleep, float_to_str, dec2hex, dec2hex32, lerp_color, initAnalyticsApi, la } from './utils.js';
+import { sleep, float_to_str, dec2hex, dec2hex32, lerp_color, initAnalyticsApi, la, genCopyString } from './utils.js';
 import { Storage } from './storage.js';
 import { initControllerManager } from './controller-manager.js';
 import ControllerFactory from './controllers/controller-factory.js';
@@ -16,6 +16,7 @@ import {
   quicktest_handle_controller_input
 } from './modals/quick-test-modal.js';
 import { show_calibration_history_modal } from './modals/calibration-history-modal.js';
+import { init_stats_tab, start_stats, stop_stats, refresh_stats } from './stats-tab.js';
 import { FinetuneHistory } from './finetune-history.js';
 import * as theme from './theme.js'
 
@@ -128,6 +129,7 @@ function gboot() {
 
     // Keep content clear of the fixed-bottom footer (which can wrap to multiple rows on narrow widths)
     adjustFooterClearance();
+    init_stats_tab();
     window.addEventListener('resize', adjustFooterClearance);
   }
 
@@ -421,6 +423,9 @@ async function continue_connection({data, device}) {
         console.warn('Could not save finetune history:', e);
       }
     }
+
+    // Shows the Stats tab if the controller provides usage statistics
+    await start_stats(controllerInstance);
   } catch(err) {
     await disconnect();
     throw err;
@@ -432,6 +437,7 @@ async function continue_connection({data, device}) {
 
 async function disconnect() {
   la("disconnect");
+  stop_stats();
   if(!controller?.isConnected()) {
     controller = null;
     return;
@@ -1205,6 +1211,7 @@ async function handleLanguageChange() {
 
   const { infoItems } = await controller.getDeviceInfo();
   render_info_to_dom(infoItems);
+  await refresh_stats();
 }
 
 function handleNvStatusUpdate(nv) {
@@ -1251,25 +1258,12 @@ function render_info_to_dom(infoItems) {
   $("#fwinfo").html("");
   $("#fwinfoextra-hw").html("");
   $("#fwinfoextra-fw").html("");
-  $("#fwinfoextra-usage").html("");
-  $("#fwinfoextra-presses").html("");
-  $("#fwinfoextra-errors").html("");
-  $("#fwinfoextra-unconfirmed").html("");
-  $("#info-card-usage, #info-card-presses, #info-card-errors, #info-card-unconfirmed").hide();
 
   if (!Array.isArray(infoItems)) return;
 
   // Add new info items
-  const pressItems = [];
-  infoItems.forEach((item) => {
-    const {key, value, severity, isExtra, cat, copyable} = item;
+  infoItems.forEach(({key, value, addInfoIcon, severity, isExtra, cat, copyable}) => {
     if (!key) return;
-
-    // Button & touchpad press counts are rendered as a bar chart, not <dt>/<dd> rows
-    if (cat === "presses") {
-      pressItems.push(item);
-      return;
-    }
 
     // Compose value with optional info icon
     let valueHtml = String(value ?? "");
@@ -1287,50 +1281,6 @@ function render_info_to_dom(infoItems) {
       appendInfo(key, valueHtml, cat || "hw", copyable ?? false);
     }
   });
-
-  render_press_bars(pressItems);
-
-  // The usage, presses, diagnostics and unconfirmed cards are only shown when the controller reports that data
-  $("#info-card-usage").toggle($("#fwinfoextra-usage").html() !== "");
-  $("#info-card-presses").toggle($("#fwinfoextra-presses").html() !== "");
-  $("#info-card-errors").toggle($("#fwinfoextra-errors").html() !== "");
-  $("#info-card-unconfirmed").toggle($("#fwinfoextra-unconfirmed").html() !== "");
-}
-
-function escapeHtmlText(text) {
-  return String(text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-// Render button/touchpad press counts as a sorted horizontal bar chart. Each row
-// shows the label, a bar proportional to the largest count, and the count itself.
-// Colors use Bootstrap CSS variables so the chart adapts to light/dark themes.
-function render_press_bars(items) {
-  const container = $("#fwinfoextra-presses");
-  container.html("");
-  if (!Array.isArray(items) || items.length === 0) return;
-
-  const counts = items.map((it) => Math.max(0, Number(it.value) || 0));
-  const max = Math.max(1, ...counts);
-  const rows = items
-    .map((it, i) => ({ label: it.key, count: counts[i] }))
-    .sort((a, b) => b.count - a.count);
-
-  let html = "";
-  for (const { label, count } of rows) {
-    const pct = Math.round((count / max) * 100);
-    html += '<div class="col-12 d-flex align-items-center" style="gap:0.5rem;margin-bottom:0.4rem;">'
-      + '<span class="text-muted text-truncate" title="' + escapeHtmlText(label) + '" style="flex:0 0 8.75rem;min-width:8.75rem;">' + escapeHtmlText(label) + '</span>'
-      + '<span style="flex:1 1 auto;height:0.9rem;background:var(--bs-secondary-bg);border:1px solid var(--bs-border-color);border-radius:0.25rem;overflow:hidden;">'
-      + '<span style="display:block;height:100%;width:' + pct + '%;background:var(--bs-primary);"></span>'
-      + '</span>'
-      + '<span style="flex:0 0 auto;min-width:3.5rem;text-align:right;font-variant-numeric:tabular-nums;">' + count.toLocaleString() + '</span>'
-      + '</div>';
-  }
-  container.html(html);
 }
 
 function copyValueToClipboard(text) {
@@ -1339,16 +1289,6 @@ function copyValueToClipboard(text) {
   }).catch(function(err) {
     errorAlert(l("Cannot copy text to the clipboard:") + " " + str(err));
   });
-}
-
-function genCopyString(value, copyable) {
-  if(!copyable)
-    return '';
-
-  const cleanStringRegex = value.match(/^[A-Za-z0-9_.-]+/);
-  const escapedValue = cleanStringRegex ? cleanStringRegex[0] : "";
-
-  return '&nbsp;<i style="cursor:pointer;" class="fa-regular fa-copy" onclick=\'copyValueToClipboard("' + escapedValue + '")\'></i>';
 }
 
 function appendInfoExtra(key, value, cat, copyable) {

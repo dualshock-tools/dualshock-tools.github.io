@@ -299,7 +299,7 @@ class VR2Controller extends BaseController {
         { key: l("Serial Number"), value: serial_number, cat: "hw" },
         { key: l("MCU Unique ID"), value: await this.getSystemInfo(1, 9, 9, false), cat: "hw", isExtra: true },
         { key: l("PCBA ID"), value: reverse_str(await this.getSystemInfo(1, 17, 14)), cat: "hw", isExtra: true },
-        { key: l("Battery Barcode"), value: await this.getSystemInfo(1, 24, 23), cat: "battery", isExtra: true },
+        { key: l("Barcode"), value: await this.getSystemInfo(1, 24, 23), cat: "battery", isExtra: true },
         { key: l("VCM Left Barcode"), value: await this.getSystemInfo(1, 26, 16), cat: "hw", isExtra: true },
         { key: l("VCM Right Barcode"), value: await this.getSystemInfo(1, 28, 16), cat: "hw", isExtra: true },
 

@@ -81,6 +81,18 @@ function formatTemperature(raw) {
   return `${(kelvin - 273.15).toFixed(1)} °C (raw ${raw})`;
 }
 
+// Decode the 8 ID bytes and the 8 FW version bytes of the touchpad. Fields that were not
+// answered, or that are blank (all 0x00 or all 0xFF), are null.
+function decodeTouchpad(id, fw) {
+  const known = (bytes) => bytes.some(b => b !== 0x00) && bytes.some(b => b !== 0xFF);
+  const hasFw = fw !== null && known(fw);
+  return {
+    id: id !== null && known(id) ? buf2hex(id) : null,
+    version: hasFw ? fw.slice(4).join(".") : null,
+    value: hasFw ? buf2hex(fw.slice(0, 4)) : null,
+  };
+}
+
 // Unwritten NVRAM counters read back as 0xFF.. so treat those as zero
 function telemetryU16(view, offset) {
   const v = view.getUint16(offset, true);
@@ -512,8 +524,8 @@ class DS5Controller extends BaseController {
       const fwversion2 = view.getUint32(52, true);
       const fwversion3 = view.getUint32(56, true);
 
-      const touchpad_id = await this.getSystemInfo(5, 2, 8, false);
-      const touchpad_fw = await this.getSystemInfo(5, 4, 8, false);
+      const touchpad_id = await this.testCommand(5, 2, 8);
+      const touchpad_fw = await this.testCommand(5, 4, 8);
       const serial_number = await this.getSystemInfo(1, 19, 17);
       const report22 = await this.getReport22();
       const color = ds5_color(serial_number);
@@ -521,7 +533,7 @@ class DS5Controller extends BaseController {
         { key: l("Serial Number"), value: serial_number, cat: "hw", copyable: true },
         { key: l("MCU Unique ID"), value: await this.getSystemInfo(1, 9, 9, false), cat: "hw", isExtra: true, copyable: true },
         { key: l("PCBA ID"), value: reverse_str(await this.getSystemInfo(1, 17, 14)), cat: "hw", isExtra: true },
-        { key: l("Battery Barcode"), value: await this.getSystemInfo(1, 24, 23), cat: "battery", isExtra: true, copyable: true },
+        { key: l("Barcode"), value: await this.getSystemInfo(1, 24, 23), cat: "battery", isExtra: true, copyable: true },
         { key: l("VCM Left Barcode"), value: await this.getSystemInfo(1, 26, 16), cat: "hw", isExtra: true, copyable: true },
         { key: l("VCM Right Barcode"), value: await this.getSystemInfo(1, 28, 16), cat: "hw", isExtra: true, copyable: true },
 
@@ -540,10 +552,6 @@ class DS5Controller extends BaseController {
         { key: l("Venom FW Version"), value: "0x" + dec2hex32(fwversion2), cat: "fw", isExtra: true },
         { key: l("Spider FW Version"), value: "0x" + dec2hex32(fwversion3), cat: "fw", isExtra: true },
 
-        // Many controllers (any board, incl. BDM-010 on 2024 firmware) and clones
-        // don't answer the touchpad query
-        ...(touchpad_id !== l("error") ? [{ key: l("Touchpad ID"), value: touchpad_id, cat: "touchpad", isExtra: true, copyable: true }] : []),
-        ...(touchpad_fw !== l("error") ? [{ key: l("Touchpad FW Version"), value: touchpad_fw, cat: "touchpad", isExtra: true }] : []),
       ];
 
       const old_controller = build_date.search(/ 2020| 2021/);
@@ -573,14 +581,12 @@ class DS5Controller extends BaseController {
       if (report22?.bt_patch)
         infoItems.push({ key: l("BT Patch Version"), value: "0x" + dec2hex32(report22.bt_patch), cat: "fw", isExtra: true });
 
-      // The ID starts with the touchpad ID and the version matches the end of the touchpad FW version
-      if (report22?.id) {
-        infoItems.push(
-          { key: l("Touchpad ID"), value: report22.id, cat: "touchpad", isExtra: true, copyable: true },
-          { key: l("Touchpad FW Version"), value: report22.version, cat: "touchpad", isExtra: true },
-          { key: l("Unknown Value"), value: report22.value, cat: "touchpad", isExtra: true },
-        );
-      }
+      // Many controllers (any board, incl. BDM-010 on 2024 firmware) and clones don't answer
+      // the touchpad test commands, so report 0x22 is read as a second source
+      infoItems.push(...this.touchpadInfoItems(
+        decodeTouchpad(touchpad_id && new Uint8Array(touchpad_id), touchpad_fw && new Uint8Array(touchpad_fw)),
+        report22?.touchpad,
+      ));
 
       // Clones may ignore the test command and hang the transfer, so never poll them
       const telemetry_min = is_edge ? DS5_EDGE_TELEMETRY_MIN_UPDATE_VERSION : DS5_TELEMETRY_MIN_UPDATE_VERSION;
@@ -595,6 +601,21 @@ class DS5Controller extends BaseController {
       la("ds5_info_error", {"r": error})
       return { ok: false, error, disable_bits: 1 };
     }
+  }
+
+  /** Merge the two touchpad sources, showing both values where they disagree */
+  touchpadInfoItems(commands, report) {
+    console.log("Touchpad info", { testCommands: commands, report22: report ?? null });
+    const fields = [["id", l("ID")], ["version", l("FW Version")], ["value", l("Unknown Value")]];
+    return fields.flatMap(([field, key]) => {
+      const first = commands[field];
+      const second = report?.[field] ?? null;
+      const item = { key, value: first ?? second, cat: "touchpad", isExtra: true, copyable: field === "id" };
+      if (item.value === null) return [];
+      if (first !== null && second !== null && first !== second)
+        return [{ ...item, value: `${first} ≠ ${second}`, severity: "danger", copyable: false }];
+      return [item];
+    });
   }
 
   async getStatistics() {
@@ -612,11 +633,11 @@ class DS5Controller extends BaseController {
 
     const millivolts = await this.getBatteryVoltage();
     if (millivolts !== null)
-      live("battery-voltage", l("Battery Voltage"), (millivolts / 1000).toFixed(2) + " V");
+      live("battery-voltage", l("Voltage"), (millivolts / 1000).toFixed(2) + " V");
 
     const temperature = await this.getTemperatureRaw();
     if (temperature !== null)
-      live("temperature", l("Battery Temperature (estimated)"), formatTemperature(temperature));
+      live("temperature", l("Temperature (estimated)"), formatTemperature(temperature));
 
     return items;
   }
@@ -736,22 +757,17 @@ class DS5Controller extends BaseController {
 
   /**
    * Feature report 0x22, or null. Bytes 31-34 are the BT patch version as named by daidr's
-   * dualsense-tester; the other fields decoded here seem to describe the touchpad.
+   * dualsense-tester. Bytes 35-42 and 45-52 match the touchpad FW version and ID.
    */
   async getReport22() {
     try {
       const view = await this.receiveFeatureReport(0x22);
-      if (view.getUint8(0) !== 0x22 || view.byteLength < 52)
+      if (view.getUint8(0) !== 0x22 || view.byteLength < 53)
         return null;
-      // From byte 45 to the end, without the zero padding
-      let end = view.byteLength;
-      while (end > 45 && view.getUint8(end - 1) === 0) end--;
-      const id = end > 45 ? "0x" + buf2hex(view.buffer.slice(45, end)) : "";
+      const bytes = new Uint8Array(view.buffer);
       return {
         bt_patch: view.getUint32(31, true),
-        id,
-        version: [39, 40, 41, 42].map(i => view.getUint8(i)).join("."),
-        value: buf2hex(view.buffer.slice(35, 39)),
+        touchpad: decodeTouchpad(bytes.slice(45, 53), bytes.slice(35, 43)),
       };
     } catch (_e) {
       return null;

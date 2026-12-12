@@ -740,12 +740,10 @@ class DS5Controller extends BaseController {
       const view = await this.receiveFeatureReport(0x22);
       if (view.getUint8(0) !== 0x22 || view.byteLength < 52)
         return null;
-      let id = "";
-      for (let i = 45; i < view.byteLength; i++) {
-        const c = view.getUint8(i);
-        if (c < 0x20 || c >= 0x7f) break;
-        id += String.fromCharCode(c);
-      }
+      // From byte 45 to the end, without the zero padding
+      let end = view.byteLength;
+      while (end > 45 && view.getUint8(end - 1) === 0) end--;
+      const id = end > 45 ? "0x" + buf2hex(view.buffer.slice(45, end)) : "";
       return {
         bt_patch: view.getUint32(31, true),
         id,

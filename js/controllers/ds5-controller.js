@@ -575,6 +575,15 @@ class DS5Controller extends BaseController {
       if (report22?.bt_patch)
         infoItems.push({ key: l("BT Patch Version"), value: "0x" + dec2hex32(report22.bt_patch), cat: "fw", isExtra: true });
 
+      // The ID starts with the touchpad ID and the version matches the end of the touchpad FW version
+      if (report22?.id) {
+        infoItems.push(
+          { key: l("Touchpad ID (0x22)"), value: report22.id, cat: "hw", isExtra: true, copyable: true },
+          { key: l("Touchpad FW Version (0x22)"), value: report22.version, cat: "fw", isExtra: true },
+          { key: l("Unknown Value (0x22)"), value: report22.value, cat: "fw", isExtra: true },
+        );
+      }
+
       // Clones may ignore the test command and hang the transfer, so never poll them
       const telemetry_min = is_edge ? DS5_EDGE_TELEMETRY_MIN_UPDATE_VERSION : DS5_TELEMETRY_MIN_UPDATE_VERSION;
       this.telemetryDecoder = null;
@@ -595,17 +604,6 @@ class DS5Controller extends BaseController {
     const telemetry = await this.readTelemetry();
     if (!telemetry) return null;
     const items = this.telemetryDecoder(telemetry);
-
-    // Fields with no documented meaning; shown in their own card
-    const unconfirmed = (key, value) => ({ key, value, cat: "unconfirmed" });
-    const report22 = await this.getReport22();
-    if (report22?.id) {
-      items.push(
-        unconfirmed(l("Unknown ID (0x22)"), report22.id),
-        unconfirmed(l("Unknown Version (0x22)"), report22.version),
-        unconfirmed(l("Unknown Value (0x22)"), report22.value),
-      );
-    }
 
     items.push(...await this.getLiveStatistics());
 
@@ -733,7 +731,7 @@ class DS5Controller extends BaseController {
 
   /**
    * Feature report 0x22, or null. Bytes 31-34 are the BT patch version as named by daidr's
-   * dualsense-tester; the meaning of the other fields decoded here is unknown.
+   * dualsense-tester; the other fields decoded here seem to describe the touchpad.
    */
   async getReport22() {
     try {

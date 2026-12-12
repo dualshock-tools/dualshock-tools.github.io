@@ -576,9 +576,9 @@ class DS5Controller extends BaseController {
       // The ID starts with the touchpad ID and the version matches the end of the touchpad FW version
       if (report22?.id) {
         infoItems.push(
-          { key: l("Touchpad ID (0x22)"), value: report22.id, cat: "touchpad", isExtra: true, copyable: true },
-          { key: l("Touchpad FW Version (0x22)"), value: report22.version, cat: "touchpad", isExtra: true },
-          { key: l("Unknown Value (0x22)"), value: report22.value, cat: "touchpad", isExtra: true },
+          { key: l("Touchpad ID"), value: report22.id, cat: "touchpad", isExtra: true, copyable: true },
+          { key: l("Touchpad FW Version"), value: report22.version, cat: "touchpad", isExtra: true },
+          { key: l("Unknown Value"), value: report22.value, cat: "touchpad", isExtra: true },
         );
       }
 

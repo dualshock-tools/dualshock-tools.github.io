@@ -16,7 +16,7 @@ import {
   quicktest_handle_controller_input
 } from './modals/quick-test-modal.js';
 import { show_calibration_history_modal } from './modals/calibration-history-modal.js';
-import { load_stats, hide_stats } from './stats-tab.js';
+import { init_stats_tab, load_stats, hide_stats } from './stats-tab.js';
 import { FinetuneHistory } from './finetune-history.js';
 import * as theme from './theme.js'
 
@@ -129,6 +129,7 @@ function gboot() {
 
     // Keep content clear of the fixed-bottom footer (which can wrap to multiple rows on narrow widths)
     adjustFooterClearance();
+    init_stats_tab();
     window.addEventListener('resize', adjustFooterClearance);
   }
 

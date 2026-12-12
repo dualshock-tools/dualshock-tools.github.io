@@ -70,14 +70,15 @@ const DS5_EDGE_TELEMETRY_MODULE_SIZE = 37;
 
 // Word 1 of test command (4,3) behaves like a thermistor read by a 12-bit ADC: it drops when the
 // controller is heated. The circuit is not documented, so this assumes a 10k NTC (beta 3950) to ground
-// with a 10k pull-up: treat the result as an estimate.
+// with a pull-up fitted to readings taken at about 20 °C (9k): treat the result as an estimate.
 const DS5_NTC_BETA = 3950;
+const DS5_NTC_PULLUP_RATIO = 0.9; // pull-up resistance / NTC resistance at 25 °C
 const DS5_ADC_RANGE = 4096;
 
 function formatTemperature(raw) {
   if (raw >= DS5_ADC_RANGE)
     return `? (raw ${raw})`;
-  const kelvin = 1 / (1 / 298.15 + Math.log(raw / (DS5_ADC_RANGE - raw)) / DS5_NTC_BETA);
+  const kelvin = 1 / (1 / 298.15 + Math.log(DS5_NTC_PULLUP_RATIO * raw / (DS5_ADC_RANGE - raw)) / DS5_NTC_BETA);
   return `${(kelvin - 273.15).toFixed(1)} °C (raw ${raw})`;
 }
 

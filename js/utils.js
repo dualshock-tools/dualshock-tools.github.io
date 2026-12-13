@@ -146,14 +146,29 @@ export function formatLocalizedDate(timestamp) {
 }
 
 /**
+ * Escapa caracteres especiais para inserção segura dentro de atributos HTML.
+ * @param {string} value - Valor bruto do atributo
+ * @returns {string} Valor escapado para atributo HTML
+ */
+function escapeHtmlAttr(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+/**
  * Markup of the "copy to clipboard" icon shown next to a value
  */
 export function genCopyString(value, copyable) {
   if(!copyable)
     return '';
 
-  const cleanStringRegex = value.match(/^[A-Za-z0-9_.-]+/);
-  const escapedValue = cleanStringRegex ? cleanStringRegex[0] : "";
+  const text = String(value ?? '').trim();
+  if (!text)
+    return '';
 
-  return '&nbsp;<i style="cursor:pointer;" class="fa-regular fa-copy" onclick=\'copyValueToClipboard("' + escapedValue + '")\'></i>';
+  return `&nbsp;<i style="cursor:pointer;" class="fa-regular fa-copy ds-copy-btn" data-copy="${escapeHtmlAttr(text)}"></i>`;
 }

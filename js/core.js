@@ -128,6 +128,14 @@ function gboot() {
       Storage.edgeModalDontShowAgain.set(this.checked);
     });
 
+    // Delegação global para botões de cópia (suporta valores com espaços e evita onclick inline)
+    document.addEventListener('click', (event) => {
+      const copyBtn = event.target?.closest?.('.ds-copy-btn[data-copy]');
+      if (copyBtn) {
+        copyValueToClipboard(copyBtn.dataset.copy);
+      }
+    });
+
     // Keep content clear of the fixed-bottom footer (which can wrap to multiple rows on narrow widths)
     adjustFooterClearance();
     init_live_info();
@@ -1296,7 +1304,7 @@ function copyValueToClipboard(text) {
   navigator.clipboard.writeText(text).then(function() {
     infoAlert(l("The item has been copied to the clipboard."), 2000);
   }).catch(function(err) {
-    errorAlert(l("Cannot copy text to the clipboard:") + " " + str(err));
+    errorAlert(l("Cannot copy text to the clipboard:") + " " + String(err));
   });
 }
 
